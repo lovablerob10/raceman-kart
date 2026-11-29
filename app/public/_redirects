@@ -1,1 +1,9 @@
-/* /index.html 200
+# A ordem importa: o Cloudflare avalia de cima para baixo e a primeira regra
+# que casar vence. Qualquer redirecionamento precisa vir antes do catch-all.
+
+# Inscricao agora e feita no sistema externo. 302 (temporario) de proposito:
+# 301 fica cacheado no navegador de forma dificil de desfazer.
+/inscricao  https://sistema.raceman.com.br/inscricao  302
+
+# SPA: todo o resto cai no index.html para o React Router resolver a rota.
+/*  /index.html  200
