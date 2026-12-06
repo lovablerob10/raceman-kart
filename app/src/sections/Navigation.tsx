@@ -6,7 +6,9 @@ import { getClassificacaoAtual, CLASSIFICACAO_FALLBACK } from '../lib/documentos
 
 // Sistema externo, em outro dominio. Nao da para embutir em iframe: ele
 // responde com X-Frame-Options: DENY.
-const AREA_DO_PILOTO = 'https://sistema.raceman.com.br';
+// Aponta direto para /login em vez da raiz: a raiz so responde um 307 para
+// ca, entao ir direto evita o salto e nao depende daquele redirecionamento.
+const AREA_DO_PILOTO = 'https://sistema.raceman.com.br/login';
 
 const navLinks = [
   { label: 'Calendário', href: '/calendario' },
