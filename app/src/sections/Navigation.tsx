@@ -4,6 +4,10 @@ import { Menu, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getClassificacaoAtual, CLASSIFICACAO_FALLBACK } from '../lib/documentos';
 
+// Sistema externo, em outro dominio. Nao da para embutir em iframe: ele
+// responde com X-Frame-Options: DENY.
+const AREA_DO_PILOTO = 'https://sistema.raceman.com.br';
+
 const navLinks = [
   { label: 'Calendário', href: '/calendario' },
   { label: 'Categorias', href: '/categorias' },
@@ -30,15 +34,6 @@ export function Navigation() {
     return () => { ativo = false; };
   }, []);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // A area do piloto ainda nao existe. O botao fica visivel para anunciar,
-  // e ao ser clicado avisa que esta por vir em vez de nao fazer nada.
-  const [avisoPiloto, setAvisoPiloto] = useState(false);
-
-  const clicarAreaPiloto = () => {
-    setAvisoPiloto(true);
-    setIsMobileMenuOpen(false);
-    setTimeout(() => setAvisoPiloto(false), 2200);
-  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -125,19 +120,20 @@ export function Navigation() {
               ))}
             </div>
 
-            {/* Area do Piloto (em construcao) */}
-            <button
-              onClick={clicarAreaPiloto}
-              title="Em breve"
+            {/* Area do Piloto: sistema externo, abre em nova aba */}
+            <a
+              href={AREA_DO_PILOTO}
+              target="_blank"
+              rel="noopener noreferrer"
               className="hidden xl:flex items-center whitespace-nowrap bg-[#F5B500] hover:bg-[#ffc633] text-[#2D2D2D] px-4 py-2 text-sm font-display uppercase font-bold transition-all duration-300 rounded skew-x-[-10deg] shadow-lg shadow-[#F5B500]/20 mr-2"
               style={{ fontFamily: 'Teko, sans-serif' }}
             >
               <span className="block skew-x-[10deg] tracking-wide">
-                {avisoPiloto ? 'Em breve' : 'Área do Piloto'}
+                Área do Piloto
               </span>
-            </button>
+            </a>
 
- .             {/* Documentos em PDF */}
+            {/* Documentos em PDF */}
             <div className="hidden xl:flex items-center gap-2">
               <a
                 href="/documentos/regulamento-raceman-2026.pdf?v=2"
@@ -204,15 +200,18 @@ export function Navigation() {
               {link.label}
             </a>
           ))}
-          <button
-            onClick={clicarAreaPiloto}
+          <a
+            href={AREA_DO_PILOTO}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setIsMobileMenuOpen(false)}
             className="mt-8 bg-[#F5B500] text-[#2D2D2D] px-8 py-4 text-xl font-bold italic uppercase rounded flex items-center gap-2 transition-all"
             style={{ fontFamily: 'Teko, sans-serif' }}
           >
-            {avisoPiloto ? 'Em breve' : 'Área do Piloto'}
-          </button>
+            Área do Piloto
+          </a>
 
- .           <a
+          <a
             href="/documentos/regulamento-raceman-2026.pdf?v=2"
             download="Regulamento Raceman 2026.pdf"
             className="mt-8 bg-[#F5B500] text-[#2D2D2D] px-8 py-4 text-xl font-bold italic uppercase rounded flex items-center gap-2 group transition-all"
