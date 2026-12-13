@@ -1,10 +1,11 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useMemo } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ChevronLeft, ChevronRight, MapPin, Sun, Moon } from 'lucide-react';
 import { GlitchCard } from '../components/GlitchCard';
 import { supabase, type Stage as DBStage } from '../lib/supabase';
 import { TrackMap } from '../components/TrackMap';
+import { anoDaTemporada, temporadaCorrente, temporadasDisponiveis } from '../lib/temporadas';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -40,6 +41,16 @@ const SEASON_2026: LocalStage[] = [
   { day: '12', month: 'Nov', name: 'Etapa 10', location: 'Paulínia', trainingDate: '11/11/26', raceDate: '12/11/26', period: 'Noturno', dayOfWeek: 'Quinta', time: '19:00 às 22:00', tire: 'PNEU 04', track_id: 'Paulínia' },
   { day: '12', month: 'Dez', name: 'Etapa 11', location: 'KNO', trainingDate: '05/12/26', raceDate: '12/12/26', period: 'Diurna', dayOfWeek: 'Sábado', time: '08:00 às 12:00', tire: 'PNEU 04', track_id: 'KNO_A' },
 ];
+
+/**
+ * Data da corrida em ISO. As etapas do banco ja vem assim; as do fallback
+ * local so tem raceDate no formato DD/MM/AA.
+ */
+function isoDaEtapa(stage: LocalStage): string {
+  if (stage.date) return stage.date;
+  const [dia, mes, ano] = (stage.raceDate || '').split('/');
+  return ano ? `20${ano}-${mes}-${dia}` : '';
+}
 
 // Function to determine which stage is active based on current date
 function getStagesWithDynamicActive(stages: LocalStage[]): LocalStage[] {
@@ -88,6 +99,7 @@ export function Calendar() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const cardsContainerRef = useRef<HTMLDivElement>(null);
   const [selectedStage, setSelectedStage] = useState<LocalStage | null>(null);
+  const [temporada, setTemporada] = useState<number | null>(null);
 
   // Fetch stages from Supabase with local fallback
   useEffect(() => {
@@ -132,6 +144,18 @@ export function Calendar() {
     };
     fetchStages();
   }, []);
+
+  // Temporada = ano da data da corrida, mesma regra do painel admin.
+  const datas = useMemo(
+    () => stages.map(s => ({ date: isoDaEtapa(s) })).filter(s => s.date),
+    [stages],
+  );
+  const anos = useMemo(() => temporadasDisponiveis(datas), [datas]);
+  const temporadaAtiva = temporada ?? temporadaCorrente(datas) ?? new Date().getFullYear();
+  const etapas = useMemo(
+    () => stages.filter(s => anoDaTemporada(isoDaEtapa(s)) === temporadaAtiva),
+    [stages, temporadaAtiva],
+  );
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -226,10 +250,31 @@ export function Calendar() {
               style={{ fontFamily: 'Teko, sans-serif' }}
             >
               <span className="w-3 h-12 md:h-16 bg-[#F5B500] mr-4 inline-block transform -skew-x-12 shadow-[0_0_15px_rgba(245,181,0,0.5)]" />
-              TEMPORADA 2026
+              TEMPORADA {temporadaAtiva}
             </h2>
             <div className="h-1 w-full bg-gradient-to-r from-[#F5B500] to-transparent mt-2 opacity-50" />
           </div>
+
+          {/* Troca de temporada (so aparece quando ha mais de uma) */}
+          {anos.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {anos.map(ano => (
+                <button
+                  key={ano}
+                  onClick={() => setTemporada(ano)}
+                  aria-pressed={ano === temporadaAtiva}
+                  className={`px-4 py-2 rounded-lg text-sm font-black tracking-wider transition-all duration-300 border
+                    ${ano === temporadaAtiva
+                      ? 'bg-[#F5B500] text-black border-[#F5B500] shadow-[0_0_15px_rgba(245,181,0,0.35)]'
+                      : 'bg-white/5 dark:bg-white/10 text-[#2E6A9C] dark:text-white/70 border-white/20 hover:border-[#F5B500]/60 hover:text-[#F5B500]'
+                    }`}
+                  style={{ fontFamily: 'Teko, sans-serif' }}
+                >
+                  {ano}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Navigation arrows - RACING STYLE */}
           <div className="flex space-x-4 self-end md:self-auto">
@@ -264,7 +309,7 @@ export function Calendar() {
           className="flex overflow-x-auto space-x-8 pb-12 px-4 scrollbar-hide snap-x snap-mandatory mask-fade-edges"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
-          {stages.map((stage, index) => (
+          {etapas.map((stage, index) => (
             <GlitchCard
               key={index}
               className="stage-card snap-start flex-shrink-0 cursor-pointer"
@@ -300,7 +345,7 @@ export function Calendar() {
                       {stage.day} {stage.month.toUpperCase()}
                     </span>
                     <span className="text-white/40 text-[10px] font-bold tracking-[0.3em] uppercase">
-                      TEMPORADA 2026
+                      TEMPORADA {temporadaAtiva}
                     </span>
                   </div>
 
@@ -322,13 +367,19 @@ export function Calendar() {
                       <MapPin size={16} className="text-[#2E6A9C]" />
                       <span className="text-lg font-medium italic" style={{ fontFamily: 'Teko, sans-serif' }}>{stage.location}</span>
                     </div>
+                    {stage.trainingDate && (
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <span className="text-[9px] font-black tracking-[0.25em] text-white/30 uppercase">Treino</span>
+                        <span className="text-xs font-medium text-white/50">{stage.trainingDate}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Technical Specs Grid */}
                   <div className="grid grid-cols-3 gap-3 mb-8">
                     {[
                       { label: 'HORÁRIO', value: stage.time || (stage.period === 'Noturno' ? '19:00' : '08:00'), icon: <Sun size={12} /> },
-                      { label: 'PNEU', value: stage.tire?.replace('PNEU ', '') || 'MG', color: 'text-green-400' },
+                      { label: 'PNEU', value: stage.tire?.replace('PNEU ', '') || '—', color: 'text-green-400' },
                       { label: 'TURNO', value: stage.period || 'DIURNO', icon: stage.period === 'Noturno' ? <Moon size={12} /> : <Sun size={12} /> }
                     ].map((spec, i) => (
                       <div key={i} className="bg-white/5 backdrop-blur-md border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1">
@@ -370,7 +421,7 @@ export function Calendar() {
 
         {/* Improved Progress Dots */}
         <div className="flex justify-center mt-4 gap-3">
-          {stages.map((stage, index) => (
+          {etapas.map((stage, index) => (
             <button
               key={index}
               className={`h-2 rounded-full transition-all duration-500 

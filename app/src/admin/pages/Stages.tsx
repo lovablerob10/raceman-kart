@@ -1,7 +1,16 @@
-import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, MapPin, Calendar as CalendarIcon, Check, X, Flag, CornerUpRight, Activity, FileText, Hash, Info } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Plus, Edit, Trash2, MapPin, Calendar as CalendarIcon, Check, X, Flag, CornerUpRight, Activity, FileText, Hash, Info, CalendarPlus } from 'lucide-react';
 import { supabase, type Stage } from '../../lib/supabase';
 import { ImageUpload } from '../components/ImageUpload';
+import { NovaTemporada } from '../components/NovaTemporada';
+import {
+    anoDaTemporada,
+    dataDoTreino,
+    diaDaSemana,
+    paraISO,
+    temporadaCorrente,
+    temporadasDisponiveis,
+} from '../../lib/temporadas';
 
 
 
@@ -10,6 +19,8 @@ export function Stages() {
     const [loading, setLoading] = useState(true);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editForm, setEditForm] = useState<Stage | null>(null);
+    const [temporada, setTemporada] = useState<number | null>(null);
+    const [mostrarNovaTemporada, setMostrarNovaTemporada] = useState(false);
 
     useEffect(() => {
         fetchStages();
@@ -24,6 +35,8 @@ export function Stages() {
 
         if (!error && data) {
             setStages(data);
+            // Abre direto na temporada que esta correndo (ou na mais recente).
+            setTemporada(atual => atual ?? temporadaCorrente(data));
         }
         setLoading(false);
     };
@@ -31,6 +44,63 @@ export function Stages() {
     const handleEdit = (stage: Stage) => {
         setEditingId(stage.id);
         setEditForm({ ...stage });
+    };
+
+    // Temporada = ano da data da corrida. Ver lib/temporadas.ts para o porque.
+    const anos = useMemo(() => temporadasDisponiveis(stages), [stages]);
+    const temporadaAtiva = temporada ?? anos[0] ?? new Date().getFullYear();
+    const etapasDaTemporada = useMemo(
+        () => stages.filter(s => anoDaTemporada(s.date) === temporadaAtiva),
+        [stages, temporadaAtiva],
+    );
+    const etapasPorAno = useMemo(() => {
+        const mapa: Record<number, number> = {};
+        for (const s of stages) {
+            const ano = anoDaTemporada(s.date);
+            if (ano) mapa[ano] = (mapa[ano] || 0) + 1;
+        }
+        return mapa;
+    }, [stages]);
+
+    /**
+     * Mudar a data da corrida recalcula o treino e o dia da semana. Os dois
+     * campos continuam editaveis a mao depois, para o caso de excecao.
+     */
+    const aplicarDataDaCorrida = (novaData: string) => {
+        setEditForm(form => form && ({
+            ...form,
+            date: novaData,
+            training_date: dataDoTreino(novaData),
+            day_of_week: diaDaSemana(novaData),
+        }));
+    };
+
+    /** Sugere 4 semanas depois da ultima etapa ja cadastrada na temporada. */
+    const sugerirProximaData = (): string => {
+        const ultima = [...etapasDaTemporada].sort((a, b) => a.date.localeCompare(b.date)).pop();
+        if (!ultima) return `${temporadaAtiva}-02-01`;
+        const [ano, mes, dia] = ultima.date.split('-').map(Number);
+        const proxima = new Date(ano, mes - 1, dia, 12, 0, 0);
+        proxima.setDate(proxima.getDate() + 28);
+        return paraISO(proxima);
+    };
+
+    const abrirNovaEtapa = () => {
+        const date = sugerirProximaData();
+        const numero = etapasDaTemporada.reduce((max, s) => Math.max(max, s.stage_number || 0), 0) + 1;
+        setEditingId('new');
+        setEditForm({
+            id: '',
+            stage_number: numero,
+            name: `Etapa ${numero}`,
+            location: '',
+            date,
+            training_date: dataDoTreino(date),
+            day_of_week: diaDaSemana(date),
+            is_active: false,
+            created_at: new Date().toISOString(),
+            track_image_url: null,
+        });
     };
 
     const handleSave = async () => {
@@ -63,6 +133,7 @@ export function Stages() {
 
             if (!error && data) {
                 setStages([...stages, data[0]].sort((a, b) => a.stage_number - b.stage_number));
+                setTemporada(anoDaTemporada(data[0].date));
                 setEditingId(null);
                 setEditForm(null);
             } else {
@@ -124,27 +195,48 @@ export function Stages() {
         <div className="space-y-6 pb-20">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <p className="text-gray-500">Gerencie as etapas e os dados técnicos das pistas</p>
+                <p className="text-gray-500">Gerencie as temporadas, as etapas e os dados técnicos das pistas</p>
                 <button
-                    onClick={() => {
-                        setEditingId('new');
-                        setEditForm({
-                            id: '',
-                            stage_number: stages.length + 1,
-                            name: `Etapa ${stages.length + 1}`,
-                            location: '',
-                            date: new Date().toISOString().split('T')[0],
-                            is_active: false,
-                            created_at: new Date().toISOString(),
-                            track_image_url: null
-                        });
-                    }}
+                    onClick={abrirNovaEtapa}
                     className="flex items-center gap-2 px-4 py-2 bg-[#2E6A9C] text-white rounded-lg hover:bg-[#1e4669] transition-colors"
                 >
                     <Plus size={20} />
                     <span style={{ fontFamily: 'Teko, sans-serif' }}>Nova Etapa</span>
                 </button>
             </div>
+
+            {/* Seletor de temporada */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-wrap items-center gap-3">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mr-1">Temporada</span>
+                {anos.map(ano => (
+                    <button
+                        key={ano}
+                        onClick={() => { setEditingId(null); setEditForm(null); setTemporada(ano); }}
+                        className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${ano === temporadaAtiva
+                            ? 'bg-[#2E6A9C] text-white shadow-sm'
+                            : 'bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                    >
+                        {ano}
+                        <span className="ml-2 opacity-60 font-normal">{etapasPorAno[ano]}</span>
+                    </button>
+                ))}
+                <button
+                    onClick={() => setMostrarNovaTemporada(true)}
+                    className="ml-auto flex items-center gap-2 px-4 py-2 border border-[#2E6A9C]/30 text-[#2E6A9C] rounded-lg text-sm font-bold hover:bg-blue-50 transition-colors"
+                >
+                    <CalendarPlus size={18} />
+                    Nova Temporada
+                </button>
+            </div>
+
+            {etapasDaTemporada.length === 0 && editingId !== 'new' && (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-10 text-center">
+                    <p className="text-gray-400 text-sm">
+                        A temporada {temporadaAtiva} ainda não tem etapas. Use <strong>Nova Temporada</strong> para
+                        criar o calendário inteiro de uma vez, ou <strong>Nova Etapa</strong> para adicionar uma por vez.
+                    </p>
+                </div>
+            )}
 
             {/* Stages Grid (Mobile) / Table (Desktop) */}
             <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-gray-100">
@@ -197,7 +289,7 @@ export function Stages() {
                                                     <div className="grid grid-cols-2 gap-2">
                                                         <div>
                                                             <label className="text-[10px] font-bold text-gray-400 uppercase">Data da Corrida</label>
-                                                            <input type="date" value={editForm.date} onChange={e => setEditForm({ ...editForm, date: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                                                            <input type="date" value={editForm.date} onChange={e => aplicarDataDaCorrida(e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                                                         </div>
                                                         <div>
                                                             <label className="text-[10px] font-bold text-gray-400 uppercase">Data do Treino</label>
@@ -276,10 +368,10 @@ export function Stages() {
                                     </td>
                                 </tr>
                             )}
-                            {stages.map((stage) => (
+                            {etapasDaTemporada.map((stage) => (
                                 <tr key={stage.id} className={`hover:bg-gray-50/50 transition-colors ${editingId === stage.id ? 'bg-blue-50/30' : ''}`}>
                                     {editingId === stage.id && editForm ? (
-                                        <td colSpan={4} className="p-8">
+                                        <td colSpan={5} className="p-8">
                                             {/* (Existing Edit Form Content remains same) */}
                                             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                                 {/* Column 1: Basic Info */}
@@ -336,7 +428,7 @@ export function Stages() {
                                                                 <input
                                                                     type="date"
                                                                     value={editForm.date}
-                                                                    onChange={(e) => setEditForm({ ...editForm, date: e.target.value })}
+                                                                    onChange={(e) => aplicarDataDaCorrida(e.target.value)}
                                                                     className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
                                                                 />
                                                             </div>
@@ -613,7 +705,7 @@ export function Stages() {
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <label className="text-xs font-bold text-gray-400 uppercase">Data Corrida</label>
-                                        <input type="date" value={editForm.date} onChange={e => setEditForm({ ...editForm, date: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                                        <input type="date" value={editForm.date} onChange={e => aplicarDataDaCorrida(e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                                     </div>
                                     <div>
                                         <label className="text-xs font-bold text-gray-400 uppercase">Horário</label>
@@ -639,7 +731,7 @@ export function Stages() {
                             </div>
                         </div>
                     )}
-                    {stages.map((stage) => (
+                    {etapasDaTemporada.map((stage) => (
                         <div key={stage.id} className="p-4 space-y-4">
                             {editingId === stage.id && editForm ? (
                                 <div className="space-y-6">
@@ -670,7 +762,7 @@ export function Stages() {
                                         <div className="grid grid-cols-2 gap-4">
                                             <div>
                                                 <label className="text-xs font-bold text-gray-400 uppercase">Data Corrida</label>
-                                                <input type="date" value={editForm.date} onChange={e => setEditForm({ ...editForm, date: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                                                <input type="date" value={editForm.date} onChange={e => aplicarDataDaCorrida(e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                                             </div>
                                             <div>
                                                 <label className="text-xs font-bold text-gray-400 uppercase">Data Treino</label>
@@ -744,6 +836,18 @@ export function Stages() {
                 </div>
             </div>
 
+            {mostrarNovaTemporada && (
+                <NovaTemporada
+                    anoSugerido={temporadaAtiva + 1}
+                    etapasExistentesPorAno={etapasPorAno}
+                    onClose={() => setMostrarNovaTemporada(false)}
+                    onCriada={(novas) => {
+                        setStages(atuais => [...atuais, ...novas]);
+                        setTemporada(anoDaTemporada(novas[0]?.date) ?? temporadaAtiva);
+                    }}
+                />
+            )}
+
             {/* Hint Box */}
             <div className="bg-[#2E6A9C]/5 border border-[#2E6A9C]/10 rounded-2xl p-6 flex items-start gap-4">
                 <div className="p-3 bg-[#2E6A9C] text-white rounded-xl">
@@ -752,7 +856,12 @@ export function Stages() {
                 <div>
                     <h5 className="font-bold text-[#2E6A9C] uppercase tracking-wider mb-1" style={{ fontFamily: 'Teko, sans-serif', fontSize: '1.25rem' }}>Dica do Sistema</h5>
                     <p className="text-sm text-slate-600 leading-relaxed">
-                        As informações técnicas inseridas aqui (Recorde, Extensão, Curvas e Descrição) serão exibidas automaticamente no <strong>Scanner 3D</strong> do Calendário para todos os usuários. Certifique-se de associar o <strong>ID do Traçado</strong> correto para que o desenho da pista corresponda aos dados.
+                        Cada temporada é o ano da data da corrida: mudar a data de uma etapa para outro
+                        ano já a move de temporada. A <strong>Data do Treino</strong> e o <strong>Dia da Semana</strong> são
+                        recalculados sozinhos quando você muda a data da corrida (uma semana antes, ou
+                        sábado anterior se a corrida cair no meio da semana) e podem ser ajustados à mão.
+                        As informações técnicas (Recorde, Extensão, Curvas e Descrição) aparecem no <strong>Scanner 3D</strong> do
+                        Calendário; associe o <strong>ID do Traçado</strong> correto para o desenho da pista bater com os dados.
                     </p>
                 </div>
             </div>
