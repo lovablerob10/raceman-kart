@@ -149,9 +149,11 @@ export function Calendar() {
     () => stages.map(s => ({ date: isoDaEtapa(s) })).filter(s => s.date),
     [stages],
   );
-  const temporadaAtiva = temporadaCorrente(datas) ?? new Date().getFullYear();
+  const temporadaAtiva = temporadaCorrente(datas);
   const etapas = useMemo(
-    () => stages.filter(s => anoDaTemporada(isoDaEtapa(s)) === temporadaAtiva),
+    () => temporadaAtiva === null
+      ? []
+      : stages.filter(s => anoDaTemporada(isoDaEtapa(s)) === temporadaAtiva),
     [stages, temporadaAtiva],
   );
 
@@ -248,7 +250,7 @@ export function Calendar() {
               style={{ fontFamily: 'Teko, sans-serif' }}
             >
               <span className="w-3 h-12 md:h-16 bg-[#F5B500] mr-4 inline-block transform -skew-x-12 shadow-[0_0_15px_rgba(245,181,0,0.5)]" />
-              TEMPORADA {temporadaAtiva}
+              {temporadaAtiva ? `TEMPORADA ${temporadaAtiva}` : '\u00A0'}
             </h2>
             <div className="h-1 w-full bg-gradient-to-r from-[#F5B500] to-transparent mt-2 opacity-50" />
           </div>
