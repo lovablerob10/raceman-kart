@@ -15,6 +15,13 @@ const AREA_DO_PILOTO = 'https://sistema.raceman.com.br/login';
 // Uma copia aqui ficaria com os precos congelados e sem onde gravar.
 const INSCRICAO = 'https://sistema.raceman.com.br/inscricao';
 
+/**
+ * Link que sai do dominio. Esses abrem em nova aba, como o Area do Piloto ja
+ * fazia: o sistema e de terceiro e nao tem como voltar para ca, entao o site
+ * precisa continuar aberto atras.
+ */
+const ehExterno = (href: string) => /^https?:\/\//.test(href);
+
 const navLinks = [
   { label: 'Calendário', href: '/calendario' },
   { label: 'Categorias', href: '/categorias' },
@@ -69,7 +76,7 @@ export function Navigation() {
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     // Link para outro dominio: deixa o navegador seguir o href sozinho.
-    if (/^https?:\/\//.test(href)) {
+    if (ehExterno(href)) {
       setIsMobileMenuOpen(false);
       return;
     }
@@ -119,6 +126,8 @@ export function Navigation() {
                 <a
                   key={link.href}
                   href={link.href}
+                  target={ehExterno(link.href) ? '_blank' : undefined}
+                  rel={ehExterno(link.href) ? 'noopener noreferrer' : undefined}
                   onClick={(e) => handleNavClick(e, link.href)}
                   className="nav-item relative px-2 py-2 text-white font-display uppercase tracking-wide text-lg xl:text-xl group overflow-hidden"
                   style={{ fontFamily: 'Teko, sans-serif' }}
@@ -202,6 +211,8 @@ export function Navigation() {
             <a
               key={link.href}
               href={link.href}
+              target={ehExterno(link.href) ? '_blank' : undefined}
+              rel={ehExterno(link.href) ? 'noopener noreferrer' : undefined}
               onClick={(e) => handleNavClick(e, link.href)}
               className="text-white font-display uppercase text-3xl tracking-wide hover:text-[#F5B500] transition-colors"
               style={{
