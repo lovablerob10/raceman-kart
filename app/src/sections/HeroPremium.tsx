@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Calendar, MapPin } from 'lucide-react';
 import { ParticleSystem } from '../components/ParticleSystem';
 import { supabase, type Stage as DBStage } from '../lib/supabase';
+import { anoDaTemporada } from '../lib/temporadas';
 import '../styles/premium.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -23,6 +24,12 @@ const LOCATION_FULL: Record<string, string> = {
   KNO: 'Kartódromo Nova Odessa',
   Paulínia: 'Kartódromo Paulínia',
 };
+
+/** Ignora sufixos como "(A confirmar)" ao procurar o nome completo da pista. */
+function nomeCompleto(local: string): string {
+  const limpo = local.replace(/\s*\(.*\)\s*$/, '').trim();
+  return LOCATION_FULL[limpo] || local;
+}
 
 // ── Fallback data (same as Calendar.tsx) ──
 interface FallbackStage {
@@ -62,6 +69,7 @@ interface NextStageInfo {
   trackLayout: string;        // Traçado A
   time: string;               // 08:00
   period: string;             // Diurna / Noturno
+  ano: number;                // temporada da corrida
 }
 
 export function HeroPremium() {
@@ -82,11 +90,13 @@ export function HeroPremium() {
         const { data, error } = await supabase
           .from('stages')
           .select('*')
-          .order('stage_number');
+          .order('date');
 
         if (!error && data && data.length > 0) {
           const today = new Date();
-          const totalStages = data.length;
+          // Quantas etapas tem a temporada daquela corrida, nao do banco todo.
+          const totalDaTemporada = (iso: string) =>
+            data.filter(e => anoDaTemporada(e.date) === anoDaTemporada(iso)).length;
 
           for (const s of data as DBStage[]) {
             const [y, m, d] = s.date.split('-').map(Number);
@@ -97,9 +107,10 @@ export function HeroPremium() {
                 day: d.toString().padStart(2, '0'),
                 month: MONTHS[monthIdx],
                 stageNumber: s.stage_number,
-                totalStages,
+                totalStages: totalDaTemporada(s.date),
+                ano: anoDaTemporada(s.date) ?? new Date().getFullYear(),
                 location: s.location,
-                locationFull: LOCATION_FULL[s.location] || s.location,
+                locationFull: nomeCompleto(s.location),
                 trackLayout: TRACK_LAYOUTS[s.track_id || ''] || s.track_id || s.location,
                 time: s.time?.split(' ')[0] || (s.period === 'Noturno' ? '19:00' : '08:00'),
                 period: s.period || 'Diurna',
@@ -114,9 +125,10 @@ export function HeroPremium() {
             day: d.toString().padStart(2, '0'),
             month: MONTHS[m - 1],
             stageNumber: last.stage_number,
-            totalStages,
+            totalStages: totalDaTemporada(last.date),
+            ano: anoDaTemporada(last.date) ?? new Date().getFullYear(),
             location: last.location,
-            locationFull: LOCATION_FULL[last.location] || last.location,
+            locationFull: nomeCompleto(last.location),
             trackLayout: TRACK_LAYOUTS[last.track_id || ''] || last.track_id || last.location,
             time: last.time?.split(' ')[0] || '08:00',
             period: last.period || 'Diurna',
@@ -144,6 +156,7 @@ export function HeroPremium() {
             month: s.month,
             stageNumber: s.stage_number,
             totalStages,
+            ano: currentYear,
             location: s.location,
             locationFull: LOCATION_FULL[s.location] || s.location,
             trackLayout: TRACK_LAYOUTS[s.track_id] || s.track_id,
@@ -160,6 +173,7 @@ export function HeroPremium() {
         month: last.month,
         stageNumber: last.stage_number,
         totalStages,
+        ano: currentYear,
         location: last.location,
         locationFull: LOCATION_FULL[last.location] || last.location,
         trackLayout: TRACK_LAYOUTS[last.track_id] || last.track_id,
@@ -297,6 +311,10 @@ export function HeroPremium() {
   const displayDay = nextStage?.day ?? '--';
   const displayMonth = nextStage?.month ?? '---';
   const displayLocation = nextStage?.location ?? '---';
+  // O local pode trazer um sufixo tipo "(A confirmar)"; a comparacao com a
+  // pista precisa olhar so o nome.
+  const localSemSufixo = (nextStage?.location ?? '').replace(/\s*\(.*\)\s*$/, '').trim();
+  const localAConfirmar = /\(.*\)\s*$/.test(nextStage?.location ?? '');
   const displayLocationFull = nextStage?.locationFull ?? '---';
   const displayLayout = nextStage?.trackLayout ?? '---';
   const displayTime = nextStage?.time ?? '--:--';
@@ -362,7 +380,7 @@ export function HeroPremium() {
             <div className="inline-flex items-center gap-3 bg-[#2E6A9C]/90 backdrop-blur-sm px-4 py-2 rounded skew-x-[-10deg]">
               <span className="w-2 h-2 bg-white rounded-full animate-pulse" />
               <span className="text-white font-technical uppercase tracking-widest text-sm skew-x-[10deg]">
-                Temporada 2026
+                Temporada {nextStage?.ano ?? ''}
               </span>
             </div>
 
@@ -466,11 +484,11 @@ export function HeroPremium() {
                   <div className="flex-1 space-y-4">
                     <div>
                       <h3 className="text-3xl font-display text-white uppercase tracking-wider mb-1" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.8)' }}>
-                        {displayLocation} <span className="text-[#2E6A9C]">{displayLocation === 'KNO' ? 'Nova Odessa' : ''}</span>
+                        {localSemSufixo || displayLocation} <span className="text-[#2E6A9C]">{localSemSufixo === 'KNO' ? 'Nova Odessa' : ''}</span>
                       </h3>
                       <p className="text-white/60 font-technical text-sm tracking-widest uppercase flex items-center gap-2">
                         <MapPin className="w-4 h-4 text-[#F5B500]" />
-                        {displayLocationFull}
+                        {displayLocationFull}{localAConfirmar ? ' · a confirmar' : ''}
                       </p>
                     </div>
 

@@ -10,6 +10,11 @@ import { getClassificacaoAtual, CLASSIFICACAO_FALLBACK } from '../lib/documentos
 // ca, entao ir direto evita o salto e nao depende daquele redirecionamento.
 const AREA_DO_PILOTO = 'https://sistema.raceman.com.br/login';
 
+// A inscricao e feita no sistema: a pagina de la le os valores da temporada
+// do banco deles e grava a ficha (CPF, endereco, LGPD) no backend deles.
+// Uma copia aqui ficaria com os precos congelados e sem onde gravar.
+const INSCRICAO = 'https://sistema.raceman.com.br/inscricao';
+
 const navLinks = [
   { label: 'Calendário', href: '/calendario' },
   { label: 'Categorias', href: '/categorias' },
@@ -17,7 +22,7 @@ const navLinks = [
   { label: 'Campeões', href: '/campeoes' },
   { label: 'Instagram', href: '/instagram' },
   { label: 'Patrocinadores', href: '/patrocinadores' },
-  { label: 'Inscrição', href: '/inscricao2027' },
+  { label: 'Inscrição', href: INSCRICAO },
 ];
 
 export function Navigation() {
@@ -63,6 +68,11 @@ export function Navigation() {
   }, []);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    // Link para outro dominio: deixa o navegador seguir o href sozinho.
+    if (/^https?:\/\//.test(href)) {
+      setIsMobileMenuOpen(false);
+      return;
+    }
     e.preventDefault();
     // Links que nao sao ancora (#) sao rotas: navega em vez de rolar a pagina
     if (!href.startsWith('#')) {
