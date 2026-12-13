@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, MapPin, Sun, Moon } from 'lucide-react';
 import { GlitchCard } from '../components/GlitchCard';
 import { supabase, type Stage as DBStage } from '../lib/supabase';
 import { TrackMap } from '../components/TrackMap';
-import { anoDaTemporada, temporadaCorrente, temporadasDisponiveis } from '../lib/temporadas';
+import { anoDaTemporada, temporadaCorrente } from '../lib/temporadas';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -99,7 +99,6 @@ export function Calendar() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const cardsContainerRef = useRef<HTMLDivElement>(null);
   const [selectedStage, setSelectedStage] = useState<LocalStage | null>(null);
-  const [temporada, setTemporada] = useState<number | null>(null);
 
   // Fetch stages from Supabase with local fallback
   useEffect(() => {
@@ -150,8 +149,7 @@ export function Calendar() {
     () => stages.map(s => ({ date: isoDaEtapa(s) })).filter(s => s.date),
     [stages],
   );
-  const anos = useMemo(() => temporadasDisponiveis(datas), [datas]);
-  const temporadaAtiva = temporada ?? temporadaCorrente(datas) ?? new Date().getFullYear();
+  const temporadaAtiva = temporadaCorrente(datas) ?? new Date().getFullYear();
   const etapas = useMemo(
     () => stages.filter(s => anoDaTemporada(isoDaEtapa(s)) === temporadaAtiva),
     [stages, temporadaAtiva],
@@ -254,27 +252,6 @@ export function Calendar() {
             </h2>
             <div className="h-1 w-full bg-gradient-to-r from-[#F5B500] to-transparent mt-2 opacity-50" />
           </div>
-
-          {/* Troca de temporada (so aparece quando ha mais de uma) */}
-          {anos.length > 1 && (
-            <div className="flex flex-wrap gap-2">
-              {anos.map(ano => (
-                <button
-                  key={ano}
-                  onClick={() => setTemporada(ano)}
-                  aria-pressed={ano === temporadaAtiva}
-                  className={`px-4 py-2 rounded-lg text-sm font-black tracking-wider transition-all duration-300 border
-                    ${ano === temporadaAtiva
-                      ? 'bg-[#F5B500] text-black border-[#F5B500] shadow-[0_0_15px_rgba(245,181,0,0.35)]'
-                      : 'bg-white/5 dark:bg-white/10 text-[#2E6A9C] dark:text-white/70 border-white/20 hover:border-[#F5B500]/60 hover:text-[#F5B500]'
-                    }`}
-                  style={{ fontFamily: 'Teko, sans-serif' }}
-                >
-                  {ano}
-                </button>
-              ))}
-            </div>
-          )}
 
           {/* Navigation arrows - RACING STYLE */}
           <div className="flex space-x-4 self-end md:self-auto">
